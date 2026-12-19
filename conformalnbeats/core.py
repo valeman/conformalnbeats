@@ -35,30 +35,30 @@ DEFAULT_QUANTILES: tuple[float, ...] = (
 class ConformalNBEATSConfig:
     season_length: int | None = None
     auto_period: bool = True
-    max_lookback: int = 720
+    max_lookback: int = 512
     # Stack 1: Damped Orthogonal Trend
-    trend_max_deg: int = 2
+    trend_max_deg: int = 1
     trend_damping_grid: tuple[float, ...] = (0.0, 0.85, 0.94, 0.98)
     trend_recency_halflife: float = 120.0
     # Stack 2: Multi-Scale Seasonality
-    max_harmonics: int = 8
+    max_harmonics: int = 6
     fourier_ridge: float = 1e-2
     seasonal_pool_blend: float = 0.35
-    # Stack 3: Generic Doubly-Residual Block (Linear AR + Seasonal Lags + Nonlinear RFF)
-    ar_lags: int = 16
-    rff_features: int = 24
-    generic_ridge: float = 8.0
-    generic_recency_decay: float = 0.992
+    # Stack 3: Generic Doubly-Residual Block (Linear AR + Seasonal Lags + Optional RFF)
+    ar_lags: int = 24
+    rff_features: int = 0
+    generic_ridge: float = 4.0
+    generic_recency_decay: float = 0.996
     seed: int = 42
     # Stack 4: Native Conformal Probabilistic Layer
-    cal_pool_size: int = 180
-    cal_recency_decay: float = 0.985
+    cal_pool_size: int = 100
+    cal_recency_decay: float = 0.975
     vol_ewma_alpha: float = 0.16
     aci_gamma: float = 0.025
     use_aci: bool = True
     nonneg_guard: bool = True
     flat_run_guard: bool = True
-    stream_refit_every: int = 8
+    stream_refit_every: int = 1
 
 
 def _detect_causal_periods(y: np.ndarray, declared_m: int | None = None, max_periods: int = 2) -> list[int]:

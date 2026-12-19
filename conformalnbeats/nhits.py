@@ -35,31 +35,31 @@ from .core import (
 class ConformalNHITSConfig:
     season_length: int | None = None
     auto_period: bool = True
-    max_lookback: int = 720
+    max_lookback: int = 512
     # Multi-rate hierarchical pooling rates (Challu et al., AAAI 2023)
     pool_coarse: int = 8
     pool_medium: int = 2
     # Stack 1 (Coarse trend/envelope)
-    trend_max_deg: int = 2
+    trend_max_deg: int = 1
     trend_recency_halflife: float = 96.0
     # Stack 2 (Medium multi-rate seasonality)
-    max_harmonics: int = 8
+    max_harmonics: int = 6
     fourier_ridge: float = 1e-2
     seasonal_pool_blend: float = 0.40
     # Stack 3 (Fine k=1 residual block)
-    ar_lags: int = 16
-    rff_features: int = 24
-    generic_ridge: float = 6.0
-    generic_recency_decay: float = 0.992
+    ar_lags: int = 24
+    rff_features: int = 0
+    generic_ridge: float = 4.0
+    generic_recency_decay: float = 0.996
     seed: int = 42
     # Stack 4 (Native Conformal Layer)
-    cal_pool_size: int = 180
-    cal_recency_decay: float = 0.985
+    cal_pool_size: int = 100
+    cal_recency_decay: float = 0.975
     aci_gamma: float = 0.025
     use_aci: bool = True
     nonneg_guard: bool = True
     flat_run_guard: bool = True
-    stream_refit_every: int = 8
+    stream_refit_every: int = 1
 
 
 def _pool_1d(y: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
@@ -119,6 +119,10 @@ def _fit_coarse_nhits_stack(
     t_f = np.arange(n, n + horizon, dtype=np.float64)
     backcast = _interp_knots(all_pos, all_val, t_b)
     forecast = _interp_knots(all_pos, all_val, t_f)
+    # Anchor smooth coarse envelope to avoid multi-step endpoint bias when eff_k is large
+    end_shift = 0.5 * (float(np.mean(y[-min(n, max(2, eff_k // 2)) :])) - float(backcast[-1]))
+    backcast = backcast + end_shift
+    forecast = forecast + end_shift
     return backcast, forecast
 
 
@@ -499,6 +503,18 @@ class ConformalNHITS:
         self._last_pred_iv.clear()
         self._cached_len = -1
 
+    def _ewma_vol_scale(self, y: np.ndarray) -> float:
+        if len(y) < 3:
+            return 1.0
+        dy = np.abs(np.diff(y[-min(len(y), 128) :]))
+        if len(dy) == 0:
+            return 1.0
+        v = float(dy[0])
+        for d in dy[1:]:
+            v = 0.16 * float(d) + 0.84 * v
+        floor = max(1e-8, 0.05 * float(np.std(y[-min(len(y), 96) :])))
+        return max(v, floor)
+
     def predict_quantiles(self, horizon: int, quantiles: Sequence[float] = DEFAULT_QUANTILES) -> dict[str, np.ndarray]:
         """Direct multi-horizon H-step probabilistic forecast with direct k-step volatility-normalized conformal pools."""
         H = int(horizon)
@@ -507,9 +523,7 @@ class ConformalNHITS:
         point, comps = self._decompose_and_forecast(y, H)
         if self._is_flat_tail(y):
             return {"point": point, "quantiles": np.repeat(point[:, None], len(qs), axis=1), "components": comps}
-        dy_now = np.abs(np.diff(y[-min(len(y), 64) :]))
-        floor_now = max(1e-8, 0.05 * float(np.std(y[-min(len(y), 96) :])))
-        sc_now = max(floor_now, float(np.median(dy_now)) * 1.4826) if len(dy_now) else max(1e-8, float(self._err_ewma))
+        sc_now = self._ewma_vol_scale(y)
         n = len(y)
         n_origins = min(20, max(0, (n - H - 20) // max(1, H // 2)))
         res_by_h = [[] for _ in range(H)]
@@ -518,9 +532,7 @@ class ConformalNHITS:
             for t in origs:
                 sub = y[:t]
                 p_sub, _ = self._decompose_and_forecast(sub, H)
-                dy_s = np.abs(np.diff(sub[-min(len(sub), 64) :]))
-                fl_s = max(1e-8, 0.05 * float(np.std(sub[-min(len(sub), 96) :])))
-                sc_t = max(fl_s, float(np.median(dy_s)) * 1.4826) if len(dy_s) else sc_now
+                sc_t = self._ewma_vol_scale(sub)
                 err_h = (y[t : t + H] - p_sub) / sc_t
                 for h_i in range(H):
                     if math.isfinite(float(err_h[h_i])):
