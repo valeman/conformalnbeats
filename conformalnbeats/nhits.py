@@ -507,7 +507,9 @@ class ConformalNHITS:
         point, comps = self._decompose_and_forecast(y, H)
         if self._is_flat_tail(y):
             return {"point": point, "quantiles": np.repeat(point[:, None], len(qs), axis=1), "components": comps}
-        sc_now = max(1e-8, float(self._err_ewma))
+        dy_now = np.abs(np.diff(y[-min(len(y), 64) :]))
+        floor_now = max(1e-8, 0.05 * float(np.std(y[-min(len(y), 96) :])))
+        sc_now = max(floor_now, float(np.median(dy_now)) * 1.4826) if len(dy_now) else max(1e-8, float(self._err_ewma))
         n = len(y)
         n_origins = min(20, max(0, (n - H - 20) // max(1, H // 2)))
         res_by_h = [[] for _ in range(H)]
@@ -517,7 +519,8 @@ class ConformalNHITS:
                 sub = y[:t]
                 p_sub, _ = self._decompose_and_forecast(sub, H)
                 dy_s = np.abs(np.diff(sub[-min(len(sub), 64) :]))
-                sc_t = max(1e-8, float(np.median(dy_s)) * 1.4826) if len(dy_s) else sc_now
+                fl_s = max(1e-8, 0.05 * float(np.std(sub[-min(len(sub), 96) :])))
+                sc_t = max(fl_s, float(np.median(dy_s)) * 1.4826) if len(dy_s) else sc_now
                 err_h = (y[t : t + H] - p_sub) / sc_t
                 for h_i in range(H):
                     if math.isfinite(float(err_h[h_i])):
