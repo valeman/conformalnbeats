@@ -39,22 +39,22 @@ class ConformalNBEATSConfig:
     # Stack 1: Damped Orthogonal Trend
     trend_max_deg: int = 1
     trend_damping_grid: tuple[float, ...] = (0.0, 0.85, 0.94, 0.98)
-    trend_recency_halflife: float = 120.0
+    trend_recency_halflife: float = 200.0
     # Stack 2: Multi-Scale Seasonality
     max_harmonics: int = 6
-    fourier_ridge: float = 1e-2
+    fourier_ridge: float = 0.05
     seasonal_pool_blend: float = 0.35
     # Stack 3: Generic Doubly-Residual Block (Linear AR + Seasonal Lags + Optional RFF)
     ar_lags: int = 24
-    rff_features: int = 0
-    generic_ridge: float = 4.0
+    rff_features: int = 24
+    generic_ridge: float = 1.5
     generic_recency_decay: float = 0.996
     seed: int = 42
     # Stack 4: Native Conformal Probabilistic Layer
     cal_pool_size: int = 100
-    cal_recency_decay: float = 0.975
+    cal_recency_decay: float = 0.985
     vol_ewma_alpha: float = 0.16
-    aci_gamma: float = 0.025
+    aci_gamma: float = 0.01
     use_aci: bool = True
     nonneg_guard: bool = True
     flat_run_guard: bool = True

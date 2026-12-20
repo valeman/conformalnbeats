@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "conformalnbeats"
-version = "0.2.0"
+version = "0.3.0"
 description = "Ultra-fast pure-NumPy ConformalNBEATS & ConformalNHITS: analytical doubly-residual basis forecasting with native distribution-free conformal prediction."
 readme = "README.md"
 license = {text = "MIT"}

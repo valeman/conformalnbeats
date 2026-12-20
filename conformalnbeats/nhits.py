@@ -37,25 +37,25 @@ class ConformalNHITSConfig:
     auto_period: bool = True
     max_lookback: int = 512
     # Multi-rate hierarchical pooling rates (Challu et al., AAAI 2023)
-    pool_coarse: int = 8
+    pool_coarse: int = 12
     pool_medium: int = 2
     # Stack 1 (Coarse trend/envelope)
     trend_max_deg: int = 1
-    trend_recency_halflife: float = 96.0
+    trend_recency_halflife: float = 48.0
     # Stack 2 (Medium multi-rate seasonality)
-    max_harmonics: int = 6
-    fourier_ridge: float = 1e-2
+    max_harmonics: int = 8
+    fourier_ridge: float = 0.2
     seasonal_pool_blend: float = 0.40
     # Stack 3 (Fine k=1 residual block)
-    ar_lags: int = 24
+    ar_lags: int = 12
     rff_features: int = 0
-    generic_ridge: float = 4.0
+    generic_ridge: float = 1.5
     generic_recency_decay: float = 0.996
     seed: int = 42
     # Stack 4 (Native Conformal Layer)
     cal_pool_size: int = 100
     cal_recency_decay: float = 0.975
-    aci_gamma: float = 0.025
+    aci_gamma: float = 0.02
     use_aci: bool = True
     nonneg_guard: bool = True
     flat_run_guard: bool = True

@@ -23,7 +23,8 @@ Evaluated on the [Unified Conformal Forecasting Benchmark (UCFB)](https://confor
 |---|---|---:|---:|---:|---:|---:|
 | **`ConformalNBEATS` (Pure CPU)** | 28-DS 7-Pillar H2H vs PyTorch N-BEATS | **0.7369** (`-22.5%`) | **0.7838** (`-24.1%`) | **94.6%** | **7.1%** (`-83.4%`) | **3.7× faster vs 1-model PyTorch** (`~670×` vs 180-model ensemble) |
 | Original PyTorch N-BEATS (+SplitCP) | 28-DS 7-Pillar H2H | 0.9509 | 1.0326 | 86.7% | 42.9% | 1.0× (1-model, 120 epochs) |
-| **`ConformalNBEATS` (All 128 Lockbox DS)** | Full 7-Pillar Sealed Lockbox | **0.6692** | **0.5940** | **94.3%** | **6.2%** | **0.23s–0.43s median CPU** (`0` faults) |
+| **`ConformalNHITS v0.3.0`** | **Blind 128-DS Sealed Lockbox** (`H=1` / `H=12`) | **0.6585** / 0.6625 | **0.5880** | **93.8%** | **6.2%** | **0.226s median CPU** (`9.1s` all 128 DS, `0` faults) |
+| **`ConformalNBEATS v0.3.0`** | **Blind 128-DS Sealed Lockbox** (`H=1` / `H=12`) | 0.6729 / **0.6347** | 0.6025 | **93.9%** | **7.8%** | **0.240s median CPU** (`9.9s` all 128 DS, `0` faults) |
 
 ## Quickstart
 
