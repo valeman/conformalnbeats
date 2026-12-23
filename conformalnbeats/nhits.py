@@ -351,6 +351,11 @@ class ConformalNHITS:
         p_l = float(comps["pt_local"][0])
         p_n = float(comps["pt_naive"][0])
 
+        if int(self.cfg.stream_refit_every) <= 1:
+            self._stream_steps_since_refit = 0
+            self._last_shock = False
+            return p_full, p_ts, p_gen, p_h, p_l, p_n
+
         y_w = y[-min(len(y), self.cfg.max_lookback) :]
         m0 = self._periods[0] if self._periods else 0
         if m0 >= 2 and len(y_w) >= 2 * m0:

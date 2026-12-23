@@ -230,23 +230,30 @@ def _fit_seasonality_stack(
 
     t_b = np.arange(n, dtype=np.float64)
     t_f = np.arange(n, n + horizon, dtype=np.float64)
-    # Build combined multi-period Fourier design matrix
-    cols_b = []
-    cols_f = []
+    # Build combined multi-period Fourier design matrix (preallocated, zero column_stack churn)
+    n_cols = 0
     for p in periods:
         K = min(max_harmonics, max(1, p // 2))
-        for k in range(1, K + 1):
-            ang_b = 2.0 * math.pi * k * t_b / float(p)
-            ang_f = 2.0 * math.pi * k * t_f / float(p)
-            cols_b.append(np.cos(ang_b))
-            cols_f.append(np.cos(ang_f))
-            if 2 * k < p:
-                cols_b.append(np.sin(ang_b))
-                cols_f.append(np.sin(ang_f))
+        n_cols += sum(2 if 2 * k < p else 1 for k in range(1, K + 1))
 
-    if cols_b:
-        Fb = np.column_stack(cols_b)
-        Ff = np.column_stack(cols_f)
+    if n_cols > 0:
+        Fb = np.empty((n, n_cols), dtype=np.float64)
+        Ff = np.empty((horizon, n_cols), dtype=np.float64)
+        col = 0
+        for p in periods:
+            K = min(max_harmonics, max(1, p // 2))
+            base_b = (2.0 * math.pi / float(p)) * t_b
+            base_f = (2.0 * math.pi / float(p)) * t_f
+            for k in range(1, K + 1):
+                ang_b = k * base_b
+                ang_f = k * base_f
+                Fb[:, col] = np.cos(ang_b)
+                Ff[:, col] = np.cos(ang_f)
+                col += 1
+                if 2 * k < p:
+                    Fb[:, col] = np.sin(ang_b)
+                    Ff[:, col] = np.sin(ang_f)
+                    col += 1
         # Recency weights so evolving seasonality tracks smoothly
         w = 0.5 ** ((n - 1 - t_b) / max(48.0, 4.0 * float(max(periods))))
         sw = np.sqrt(w)
@@ -417,14 +424,17 @@ def _fit_generic_residual_stack(
     extra_cols.append(np.ones((n_rows, 1)))
     X_base = np.hstack(extra_cols)
 
-    # Nonlinear Random Fourier Features on shift-invariant lag vector
-    rng = np.random.default_rng(seed)
-    n_rff = min(rff_features, max(8, n_rows // 4))
-    W_rff = rng.normal(0.0, 0.5 / math.sqrt(max(1, L)), size=(L, n_rff))
-    b_rff = rng.uniform(0.0, 2.0 * math.pi, size=(1, n_rff))
-    Phi = math.sqrt(2.0 / max(1, n_rff)) * np.cos(X_lin @ W_rff + b_rff)
-
-    Z = np.hstack([X_base, Phi])  # (n_rows, D)
+    # Nonlinear Random Fourier Features on shift-invariant lag vector (skip when rff_features <= 0)
+    n_rff = min(rff_features, max(8, n_rows // 4)) if rff_features > 0 else 0
+    if n_rff > 0:
+        rng = np.random.default_rng(seed)
+        W_rff = rng.normal(0.0, 0.5 / math.sqrt(max(1, L)), size=(L, n_rff))
+        b_rff = rng.uniform(0.0, 2.0 * math.pi, size=(1, n_rff))
+        Phi = math.sqrt(2.0 / max(1, n_rff)) * np.cos(X_lin @ W_rff + b_rff)
+        Z = np.hstack([X_base, Phi])  # (n_rows, D)
+    else:
+        W_rff = b_rff = None
+        Z = X_base
     D = Z.shape[1]
 
     # Exponential forgetting weights
@@ -434,7 +444,8 @@ def _fit_generic_residual_stack(
     Yw = Y_mat * sw[:, None]
 
     pen = np.full(D, ridge, dtype=np.float64)
-    pen[X_base.shape[1] :] = ridge * 4.0
+    if n_rff > 0:
+        pen[X_base.shape[1] :] = ridge * 4.0
     pen[X_base.shape[1] - 1] = 1e-4  # bias term
     A = Zw.T @ Zw + np.diag(pen)
 
@@ -455,7 +466,8 @@ def _fit_generic_residual_stack(
         cs2 = np.array([[rn[n - 2 * season_period]]], dtype=np.float64) - c_anchor
         cur_cols.extend([cs1, cs2])
     cur_cols.append(np.ones((1, 1)))
-    cur_cols.append(math.sqrt(2.0 / max(1, n_rff)) * np.cos(x_cur @ W_rff + b_rff))
+    if n_rff > 0:
+        cur_cols.append(math.sqrt(2.0 / max(1, n_rff)) * np.cos(x_cur @ W_rff + b_rff))
     z_cur = np.hstack(cur_cols)
     fore_inc = np.clip((z_cur @ W_out)[0], -8.0, 8.0)
     fore = (float(c_anchor[0, 0]) + fore_inc) * scale
@@ -725,13 +737,19 @@ class ConformalNBEATS:
 
     def _refresh_stream_cache(self, y: np.ndarray) -> tuple[float, float, float, float, float, float]:
         """Full 3-stack analytical solve + cache EXACT Stack 1/2/3 parameters for zero-loss O(1) intermediate steps."""
-        pt, comps = self._decompose_and_forecast(y, horizon=1, return_cache=True)
+        use_fast_cache = int(self.cfg.stream_refit_every) > 1
+        pt, comps = self._decompose_and_forecast(y, horizon=1, return_cache=use_fast_cache)
         p_full = float(pt[0])
         p_ts = float(comps["base_ts"][0])
         p_gen = p_ts + float(comps["generic"][0])
         p_b = float(comps["pt_basis"][0])
         p_l = float(comps["pt_local"][0])
         p_n = float(comps["pt_naive"][0])
+
+        if not use_fast_cache:
+            self._stream_steps_since_refit = 0
+            self._last_shock = False
+            return p_full, p_ts, p_gen, p_b, p_l, p_n
 
         self._cached_s2 = comps["s2_state"]
         self._cached_n_refit = len(y)
